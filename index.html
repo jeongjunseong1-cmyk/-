@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ORBIT // PULSE</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+
+  :root{
+    --bg:#07070D;
+    --pink:#FF3D7F;
+    --cyan:#3DFFEA;
+    --amber:#FFD23D;
+    --violet:#7B5DFF;
+    --text:#F1F0F5;
+    --dim:#7C7C99;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{
+    width:100%; height:100%;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter', sans-serif;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .stage{ position:relative; width:100%; height:100vh; }
+  canvas#game{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:manipulation; }
+
+  .hud{
+    position:absolute; top:0; left:0; right:0;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:22px 28px; z-index:20; pointer-events:none;
+  }
+  .hud-label{ font-family:'Rajdhani',sans-serif; font-size:11px; letter-spacing:3px; color:var(--dim); text-transform:uppercase; }
+  .hud-value{ font-family:'Space Grotesk',sans-serif; font-size:28px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .hud-right{ text-align:right; }
+  #score{ color:var(--cyan); }
+  #best{ color:var(--text); }
+  #attempts{ color:var(--dim); font-family:'Rajdhani',sans-serif; font-size:12px; letter-spacing:1px; margin-top:2px; }
+
+  .progress-wrap{ position:absolute; top:0; left:0; right:0; height:3px; background:#1c1c2a; z-index:25; }
+  .progress-bar{ height:100%; width:0%; background:linear-gradient(90deg, var(--violet), var(--pink), var(--cyan)); }
+
+  .flash{
+    position:absolute; inset:0; background:var(--pink); opacity:0; pointer-events:none; z-index:30; mix-blend-mode:screen;
+  }
+  .flash.hit{ animation:flashfade .28s ease-out; background:var(--cyan); }
+  .flash.miss{ animation:flashfade .4s ease-out; background:var(--pink); }
+  @keyframes flashfade{ 0%{opacity:.35;} 100%{opacity:0;} }
+
+  .tap-hint{
+    position:absolute; bottom:26px; left:0; right:0; text-align:center;
+    font-family:'Rajdhani',sans-serif; font-size:12px; letter-spacing:4px; color:var(--dim);
+    text-transform:uppercase; z-index:20; pointer-events:none;
+  }
+  .tap-hint b{ color:var(--text); }
+
+  .overlay{
+    position:absolute; inset:0; z-index:50;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+    background:radial-gradient(ellipse at 50% 40%, #150f22 0%, #07070D 75%);
+    padding:24px;
+  }
+  .eyebrow{ font-family:'Rajdhani',sans-serif; font-size:13px; letter-spacing:6px; color:var(--cyan); text-transform:uppercase; margin-bottom:14px; }
+  .title{
+    font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:clamp(38px,8.5vw,66px); line-height:1; letter-spacing:-1px;
+    background:linear-gradient(90deg, var(--pink), var(--violet) 45%, var(--cyan));
+    -webkit-background-clip:text; background-clip:text; color:transparent; margin-bottom:12px;
+  }
+  .subtitle{ color:var(--dim); font-size:14px; max-width:380px; line-height:1.7; margin-bottom:26px; }
+  .subtitle b{ color:var(--text); }
+  .diff-row{ display:flex; gap:12px; margin-bottom:30px; }
+  .diff-btn{
+    font-family:'Rajdhani',sans-serif; font-weight:600; font-size:14px; letter-spacing:2px;
+    padding:10px 18px; border-radius:8px; border:1.5px solid #2a2a3d; background:transparent; color:var(--dim);
+    cursor:pointer; text-transform:uppercase; transition:all .15s ease;
+  }
+  .diff-btn:hover{ color:var(--text); border-color:#3d3d55; }
+  .diff-btn.selected{ color:var(--bg); background:var(--cyan); border-color:var(--cyan); }
+  .start-btn{
+    font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:17px; letter-spacing:1px;
+    padding:16px 42px; border-radius:10px; border:none; background:linear-gradient(90deg, var(--pink), var(--violet));
+    color:#fff; cursor:pointer; box-shadow:0 8px 30px -8px rgba(255,61,127,.5); transition:transform .12s ease;
+  }
+  .start-btn:hover{ transform:translateY(-2px); }
+  .start-btn:active{ transform:translateY(0); }
+  .key-hint{ margin-top:26px; display:flex; gap:10px; align-items:center; }
+  .key-hint span{
+    font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:700; color:var(--dim);
+    border:1px solid #2a2a3d; border-radius:6px; padding:6px 14px; letter-spacing:1px;
+  }
+  .hidden{ display:none !important; }
+  .result-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px 40px; margin:26px 0 32px; }
+  .result-row{ text-align:left; }
+  .result-label{ font-family:'Rajdhani',sans-serif; font-size:11px; letter-spacing:2px; color:var(--dim); text-transform:uppercase; }
+  .result-value{ font-family:'Space Grotesk',sans-serif; font-size:26px; font-weight:700; }
+  .rank{
+    font-family:'Space Grotesk',sans-serif; font-size:100px; font-weight:700; line-height:1;
+    background:linear-gradient(180deg, var(--cyan), var(--violet));
+    -webkit-background-clip:text; background-clip:text; color:transparent; margin-bottom:6px;
+    filter:drop-shadow(0 0 30px rgba(61,255,234,.3));
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+
+  <div class="hud">
+    <div>
+      <div class="hud-label">Tiles Cleared</div>
+      <div class="hud-value" id="score">0</div>
+    </div>
+    <div class="hud-right">
+      <div class="hud-label">Best Run</div>
+      <div class="hud-value" id="best">0</div>
+      <div id="attempts">시도 0회</div>
+    </div>
+  </div>
+
+  <canvas id="game"></canvas>
+  <div class="flash" id="flash"></div>
+  <div class="tap-hint" id="tapHint">공이 다음 타일을 가리키는 <b>정확한 박자</b>에 탭하세요</div>
+
+  <!-- START -->
+  <div class="overlay" id="startScreen">
+    <div class="eyebrow">One-Button Orbit Rhythm</div>
+    <div class="title">ORBIT // PULSE</div>
+    <div class="subtitle">공이 타일 주위를 돌다가 다음 타일 방향을 정확히 가리키는 순간, <b>단 하나의 버튼</b>으로 튕겨 보내세요. 박자를 놓치면 궤도를 이탈해 처음부터 다시 시작합니다.</div>
+
+    <div class="diff-row" id="diffRow">
+      <button class="diff-btn" data-bpm="92" data-window="115">EASY</button>
+      <button class="diff-btn selected" data-bpm="122" data-window="85">NORMAL</button>
+      <button class="diff-btn" data-bpm="150" data-window="62">HARD</button>
+    </div>
+
+    <button class="start-btn" id="startBtn">시작하기</button>
+
+    <div class="key-hint"><span>SPACE</span><span>또는 클릭 / 탭</span></div>
+  </div>
+
+  <!-- WIN -->
+  <div class="overlay hidden" id="winScreen">
+    <div class="eyebrow">Path Complete</div>
+    <div class="rank" id="rankLetter">S</div>
+    <div class="result-grid">
+      <div class="result-row"><div class="result-label">Tiles Cleared</div><div class="result-value" id="finalScore">0</div></div>
+      <div class="result-row"><div class="result-label">Attempts</div><div class="result-value" id="finalAttempts">0</div></div>
+    </div>
+    <button class="start-btn" id="retryBtn">다시 도전</button>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  const PALETTE = ['#FF3D7F','#3DFFEA','#FFD23D','#7B5DFF'];
+  const SEG_LEN = 128;
+  const ORBIT_RADIUS = 30;
+  const N_TILES = 70; // total nodes -> N_TILES-1 hops to clear
+  const FLIGHT_MS = 110;
+  const CRASH_MS = 620;
+
+  let audioCtx=null, masterGain=null, padNodes=null;
+  let bpm=122, hitWindowMs=85;
+
+  const canvas = document.getElementById('game');
+  const c = canvas.getContext('2d');
+  const stage = document.getElementById('stage');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const attemptsEl = document.getElementById('attempts');
+  const progressBar = document.getElementById('progressBar');
+  const flashEl = document.getElementById('flash');
+  const tapHint = document.getElementById('tapHint');
+  const startScreen = document.getElementById('startScreen');
+  const winScreen = document.getElementById('winScreen');
+  const startBtn = document.getElementById('startBtn');
+  const retryBtn = document.getElementById('retryBtn');
+  const diffButtons = document.querySelectorAll('.diff-btn');
+
+  let dpr = Math.min(devicePixelRatio||1, 2);
+  function resize(){
+    const w = stage.clientWidth, h = stage.clientHeight;
+    canvas.width = w*dpr; canvas.height = h*dpr;
+    canvas.style.width=w+'px'; canvas.style.height=h+'px';
+    c.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener('resize', resize);
+
+  diffButtons.forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      diffButtons.forEach(b=>b.classList.remove('selected'));
+      btn.classList.add('selected');
+      bpm = parseFloat(btn.dataset.bpm);
+      hitWindowMs = parseFloat(btn.dataset.window);
+    });
+  });
+
+  // ---------------- audio ----------------
+  function initAudio(){
+    if(audioCtx) return;
+    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.4;
+    masterGain.connect(audioCtx.destination);
+  }
+  function startPad(){
+    if(padNodes) return;
+    const o1=audioCtx.createOscillator(), o2=audioCtx.createOscillator();
+    const g=audioCtx.createGain(); g.gain.value=0.05;
+    const filt=audioCtx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value=900;
+    o1.type='sawtooth'; o1.frequency.value=55;
+    o2.type='sawtooth'; o2.frequency.value=55.6;
+    o1.connect(filt); o2.connect(filt); filt.connect(g); g.connect(masterGain);
+    o1.start(); o2.start();
+    padNodes={o1,o2,g,filt};
+    const lfo=audioCtx.createOscillator(); lfo.frequency.value=0.08;
+    const lfoGain=audioCtx.createGain(); lfoGain.gain.value=350;
+    lfo.connect(lfoGain); lfoGain.connect(filt.frequency); lfo.start();
+    padNodes.lfo=lfo;
+  }
+  function tone(freq,dur,type,vol,when){
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type; o.frequency.setValueAtTime(freq,when);
+    g.gain.setValueAtTime(0.0001,when);
+    g.gain.linearRampToValueAtTime(vol,when+0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001,when+dur);
+    o.connect(g); g.connect(masterGain);
+    o.start(when); o.stop(when+dur+0.02);
+  }
+  function playTick(when){ tone(880,0.05,'sine',0.16,when); }
+  function playHit(idx,when){ tone([329.63,392,493.88,587.33][idx%4],0.16,'triangle',0.5,when); }
+  function playCrash(when){
+    const bufSize=audioCtx.sampleRate*0.3;
+    const buf=audioCtx.createBuffer(1,bufSize,audioCtx.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<bufSize;i++) d[i]=(Math.random()*2-1)*(1-i/bufSize);
+    const src=audioCtx.createBufferSource(); src.buffer=buf;
+    const filt=audioCtx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.setValueAtTime(2500,when); filt.frequency.exponentialRampToValueAtTime(120,when+0.3);
+    const g=audioCtx.createGain(); g.gain.setValueAtTime(0.5,when);
+    src.connect(filt); filt.connect(g); g.connect(masterGain);
+    src.start(when);
+  }
+
+  // ---------------- path generation ----------------
+  let tiles=[];
+  function genTiles(n){
+    const arr=[{x:0,y:0}];
+    let dir=0;
+    const deltas=[-90,-75,-60,-45,-30,-15,15,30,45,60,75,90];
+    let last=0;
+    for(let i=0;i<n-1;i++){
+      let d=deltas[Math.floor(Math.random()*deltas.length)];
+      if(Math.abs(d)===Math.abs(last) && Math.random()<0.5) d=-d;
+      last=d;
+      dir+=d;
+      const rad=dir*Math.PI/180;
+      const prev=arr[i];
+      arr.push({x:prev.x+SEG_LEN*Math.cos(rad), y:prev.y+SEG_LEN*Math.sin(rad)});
+    }
+    return arr;
+  }
+
+  function angleOf(a,b){ return Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI; }
+  function normDeg(d){ return ((d%360)+360)%360; }
+  function toRad(d){ return d*Math.PI/180; }
+  function lerp(a,b,t){ return a+(b-a)*t; }
+  function lerpAngle(a,b,t){
+    let diff = normDeg(b-a);
+    if(diff>180) diff-=360;
+    return a+diff*t;
+  }
+
+  // ---------------- game state ----------------
+  let current, arrivalTime, startAngle, targetAngle, sweepDeg, state; // state: 'orbiting'|'flying'|'crashing'
+  let flightStart, crashStart, crashAngle;
+  let score=0, best=0, attempts=0;
+  let cameraAngle=0, cameraInit=false;
+  let running=false;
+  let scheduledTickAt=-1;
+  let stars=[];
+
+  function beatIntervalSec(){ return 60/bpm; }
+
+  function setupTileState(idx, now){
+    current = idx;
+    arrivalTime = now;
+    const tgt = tiles[current+1] ? angleOf(tiles[current], tiles[current+1]) : angleOf(tiles[current-1],tiles[current]);
+    targetAngle = tgt;
+    if(current===0){
+      startAngle = targetAngle; // forces a full warm-up lap
+    } else {
+      startAngle = angleOf(tiles[current], tiles[current-1]);
+    }
+    sweepDeg = normDeg(targetAngle-startAngle);
+    if(sweepDeg<20) sweepDeg+=360;
+    state='orbiting';
+    scheduledTickAt = now + beatIntervalSec();
+    if(audioCtx) playTick(scheduledTickAt);
+  }
+
+  function resetRun(now){
+    score=0;
+    updateHud();
+    setupTileState(0, now);
+  }
+
+  function startGame(){
+    initAudio();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    startPad();
+    resize();
+    tiles = genTiles(N_TILES);
+    best = 0; attempts=1;
+    startScreen.classList.add('hidden');
+    winScreen.classList.add('hidden');
+    running=true;
+    cameraInit=false;
+    resetRun(audioCtx.currentTime+0.15);
+    updateHud();
+    requestAnimationFrame(loop);
+  }
+
+  function updateHud(){
+    scoreEl.textContent = score;
+    bestEl.textContent = best;
+    attemptsEl.textContent = `시도 ${attempts}회`;
+    progressBar.style.width = Math.min(100, (score/(N_TILES-1))*100)+'%';
+  }
+
+  function doFail(now){
+    playCrash(now);
+    crashAngle = state==='orbiting' ? startAngle + sweepDeg*Math.min((now-arrivalTime)/beatIntervalSec(),1.6) : targetAngle;
+    state='crashing';
+    crashStart=now;
+    flashEl.classList.remove('hit','miss'); void flashEl.offsetWidth; flashEl.classList.add('miss');
+    best = Math.max(best, score);
+    attempts++;
+    updateHud();
+  }
+
+  function tap(){
+    if(!running) return;
+    const now = audioCtx.currentTime;
+    if(state!=='orbiting') return;
+    const elapsed = now-arrivalTime;
+    const diffMs = (elapsed-beatIntervalSec())*1000;
+    if(Math.abs(diffMs) <= hitWindowMs){
+      state='flying'; flightStart=now;
+      playHit(current, now);
+      flashEl.classList.remove('hit','miss'); void flashEl.offsetWidth; flashEl.classList.add('hit');
+    } else {
+      doFail(now);
+    }
+  }
+
+  window.addEventListener('keydown', e=>{
+    if(e.code==='Space'){ e.preventDefault(); tap(); }
+    if(e.code==='Escape' && running){ startScreen.classList.remove('hidden'); running=false; }
+  });
+  canvas.addEventListener('mousedown', tap);
+  canvas.addEventListener('touchstart', e=>{ e.preventDefault(); tap(); }, {passive:false});
+
+  startBtn.addEventListener('click', startGame);
+  retryBtn.addEventListener('click', ()=>{
+    winScreen.classList.add('hidden');
+    startScreen.classList.remove('hidden');
+  });
+
+  function genStars(w,h){
+    stars=[];
+    for(let i=0;i<90;i++){
+      stars.push({x:Math.random()*w, y:Math.random()*h, r:Math.random()*1.4+0.3, a:Math.random()*0.5+0.15});
+    }
+  }
+
+  function ballWorldPos(now){
+    if(state==='orbiting'){
+      const t = Math.min((now-arrivalTime)/beatIntervalSec(), 1.6);
+      const ang = startAngle + sweepDeg*t;
+      return { x: tiles[current].x + ORBIT_RADIUS*Math.cos(toRad(ang)), y: tiles[current].y + ORBIT_RADIUS*Math.sin(toRad(ang)), ang };
+    }
+    if(state==='flying'){
+      const t = Math.min((now-flightStart)/(FLIGHT_MS/1000), 1);
+      const ease = 1-Math.pow(1-t,3);
+      return { x: lerp(tiles[current].x, tiles[current+1].x, ease), y: lerp(tiles[current].y, tiles[current+1].y, ease) };
+    }
+    if(state==='crashing'){
+      const t = Math.min((now-crashStart)/(CRASH_MS/1000), 1);
+      const dist = ORBIT_RADIUS + t*160;
+      return { x: tiles[current].x+dist*Math.cos(toRad(crashAngle)), y: tiles[current].y+dist*Math.sin(toRad(crashAngle)), fade:1-t };
+    }
+    return {x:tiles[current].x, y:tiles[current].y};
+  }
+
+  function loop(){
+    if(!running){ return; }
+    const now = audioCtx.currentTime;
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if(stars.length===0) genStars(w,h);
+
+    // state transitions
+    if(state==='orbiting'){
+      const elapsed = now-arrivalTime;
+      if(elapsed > beatIntervalSec() + hitWindowMs/1000){
+        doFail(now);
+      }
+    } else if(state==='flying'){
+      if(now-flightStart >= FLIGHT_MS/1000){
+        const next = current+1;
+        if(next >= tiles.length-1 && next===tiles.length-1){
+          // check win: reached final tile
+        }
+        score = Math.max(score, next);
+        updateHud();
+        if(next === tiles.length-1){
+          finishWin();
+          return;
+        }
+        setupTileState(next, now);
+      }
+    } else if(state==='crashing'){
+      if(now-crashStart >= CRASH_MS/1000){
+        resetRun(now);
+      }
+    }
+
+    const ball = ballWorldPos(now);
+
+    // camera
+    const camTarget = targetAngle;
+    if(!cameraInit){ cameraAngle=camTarget; cameraInit=true; }
+    cameraAngle = lerpAngle(cameraAngle, camTarget, 0.06);
+
+    // ---- render ----
+    c.clearRect(0,0,w,h);
+    // starfield (screen space, static)
+    c.save();
+    stars.forEach(s=>{ c.fillStyle=`rgba(240,240,255,${s.a})`; c.beginPath(); c.arc(s.x,s.y,s.r,0,7); c.fill(); });
+    c.restore();
+
+    const anchorX = w*0.34, anchorY = h*0.52;
+    c.save();
+    c.translate(anchorX, anchorY);
+    c.rotate(-toRad(cameraAngle));
+    c.translate(-tiles[current].x - (ball.x-tiles[current].x)*0 - (state==='orbiting'?0: (state==='flying'? (ball.x-tiles[current].x)*0 :0)), 0); // no-op safeguard
+    c.translate(0,0);
+    c.restore();
+
+    // proper transform: anchor the *current tile* smoothly toward ball's reference tile while moving during flight
+    let refX, refY;
+    if(state==='flying'){
+      const t = Math.min((now-flightStart)/(FLIGHT_MS/1000),1);
+      refX = lerp(tiles[current].x, tiles[current+1].x, t);
+      refY = lerp(tiles[current].y, tiles[current+1].y, t);
+    } else {
+      refX = tiles[current].x; refY = tiles[current].y;
+    }
+
+    c.save();
+    c.translate(anchorX, anchorY);
+    c.rotate(-toRad(cameraAngle));
+    c.translate(-refX, -refY);
+
+    // path line + tiles
+    c.lineWidth=3;
+    for(let i=Math.max(0,current-3); i<Math.min(tiles.length-1, current+16); i++){
+      const t0=tiles[i], t1=tiles[i+1];
+      const col = PALETTE[i%PALETTE.length];
+      c.strokeStyle = col; c.globalAlpha = i<current ? 0.18 : 0.55;
+      c.beginPath(); c.moveTo(t0.x,t0.y); c.lineTo(t1.x,t1.y); c.stroke();
+    }
+    c.globalAlpha=1;
+    for(let i=Math.max(0,current-3); i<Math.min(tiles.length, current+17); i++){
+      const t0=tiles[i];
+      const col = PALETTE[i%PALETTE.length];
+      const isCurrent = i===current;
+      c.save();
+      c.translate(t0.x,t0.y);
+      const segAngle = tiles[i+1]? angleOf(t0,tiles[i+1]) : (tiles[i-1]? angleOf(tiles[i-1],t0):0);
+      c.rotate(toRad(segAngle));
+      const size = isCurrent? 15:11;
+      c.fillStyle = i<current ? 'rgba(120,120,150,0.25)' : col;
+      c.shadowColor = col; c.shadowBlur = isCurrent? 22:8;
+      c.beginPath();
+      c.moveTo(size,0); c.lineTo(0,size*0.7); c.lineTo(-size,0); c.lineTo(0,-size*0.7); c.closePath();
+      c.fill();
+      c.shadowBlur=0;
+      c.restore();
+    }
+
+    // orbit guide ring + hand
+    if(state==='orbiting'){
+      c.save();
+      c.translate(tiles[current].x, tiles[current].y);
+      c.strokeStyle='rgba(241,240,245,0.15)';
+      c.lineWidth=1.5;
+      c.beginPath(); c.arc(0,0,ORBIT_RADIUS,0,Math.PI*2); c.stroke();
+      const elapsed = now-arrivalTime;
+      const inWindow = Math.abs(elapsed-beatIntervalSec())*1000 <= hitWindowMs;
+      if(inWindow){
+        c.strokeStyle = PALETTE[current%PALETTE.length];
+        c.lineWidth=3;
+        c.globalAlpha=0.8;
+        c.beginPath(); c.arc(0,0,ORBIT_RADIUS+6,0,Math.PI*2); c.stroke();
+        c.globalAlpha=1;
+      }
+      c.restore();
+    }
+
+    // ball
+    c.save();
+    const glowCol = PALETTE[current%PALETTE.length];
+    if(state==='crashing'){ c.globalAlpha = Math.max(0, ball.fade); }
+    c.fillStyle='#F1F0F5';
+    c.shadowColor=glowCol; c.shadowBlur=state==='crashing'?4:24;
+    c.beginPath(); c.arc(ball.x, ball.y, 9, 0, Math.PI*2); c.fill();
+    c.restore();
+
+    c.restore(); // end world transform
+
+    tapHint.style.opacity = (state==='orbiting') ? '1':'0.35';
+
+    requestAnimationFrame(loop);
+  }
+
+  function finishWin(){
+    running=false;
+    best = Math.max(best, score);
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('finalAttempts').textContent = attempts;
+    document.getElementById('rankLetter').textContent = attempts<=1 ? 'S' : (attempts<=3?'A':(attempts<=6?'B':'C'));
+    winScreen.classList.remove('hidden');
+  }
+
+  resize();
+})();
+</script>
+</body>
+</html>
